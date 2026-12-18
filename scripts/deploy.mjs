@@ -34,7 +34,19 @@ try {
 
 const txId = await client.deployContract({ code, args: [], ...(fees ? { fees } : {}) });
 console.log('deploy tx:', txId);
-const tx = await client.waitForFinalization({ hash: txId });
+// Studionet finalization is slower than genlayer-js's default
+// waitForFinalization timeout (verified 18 Dec 2026: the first deploy
+// "timed out" client-side yet finalized on-chain). Poll until FINALIZED.
+let tx;
+{
+  const deadline = Date.now() + 10 * 60 * 1000;
+  for (;;) {
+    tx = await client.getTransaction({ hash: txId });
+    if (tx.statusName === 'FINALIZED') break;
+    if (Date.now() > deadline) throw new Error('deploy tx not finalized after 10 min: ' + txId + ' (last status: ' + tx.statusName + ')');
+    await new Promise(r => setTimeout(r, 15000));
+  }
+}
 console.log('status:', tx.statusName, tx.txExecutionResultName, 'successful:', isSuccessful(tx));
 const address = tx.txDataDecoded?.contractAddress ?? tx.recipient;
 console.log('contract address:', address);

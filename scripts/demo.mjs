@@ -71,15 +71,35 @@ async function readBalance(client, address) {
   return null;
 }
 
+async function waitFinalized(client, txId, label) {
+  // Studionet finalization is slower than genlayer-js's default
+  // waitForFinalization timeout (verified 18 Dec 2026: deploy + deliver
+  // both "timed out" client-side yet finalized on-chain seconds later).
+  // Poll getTransaction until FINALIZED instead of trusting the default.
+  const deadline = Date.now() + 10 * 60 * 1000;
+  for (;;) {
+    const tx = await client.getTransaction({ hash: txId });
+    if (tx.statusName === 'FINALIZED') {
+      if (!isSuccessful(tx)) throw new Error(label + ' tx finalized unsuccessful: ' + txId);
+      return tx;
+    }
+    if (Date.now() > deadline) throw new Error(label + ' tx not finalized after 10 min: ' + txId + ' (last status: ' + tx.statusName + ')');
+    await new Promise(r => setTimeout(r, 15000));
+  }
+}
+
 async function write(client, address, functionName, args, value) {
-  const estimate = await client.estimateTransactionFeesForWrite({ address, functionName, args });
+  // The fee estimate SIMULATES the call: for a payable method the value
+  // must be forwarded here too, otherwise the simulation runs with
+  // value 0 and create_deal reverts with "must send GEN" before the
+  // real write is even attempted (verified 18 Dec 2026 on studionet).
+  const estimate = await client.estimateTransactionFeesForWrite({ address, functionName, args, ...(value !== undefined ? { value } : {}) });
   const txId = await client.writeContract({
     address, functionName, args,
     ...(value !== undefined ? { value } : {}),
     fees: { distribution: estimate.distribution, feeValue: estimate.feeValue },
   });
-  const tx = await client.waitForFinalization({ hash: txId });
-  if (!isSuccessful(tx)) throw new Error(functionName + ' tx not successful: ' + txId);
+  await waitFinalized(client, txId, functionName);
   return txId;
 }
 
@@ -97,8 +117,7 @@ if (!contractAddress) {
     fees = { distribution: est.distribution, feeValue: est.feeValue };
   } catch { /* studionet is gasless; fees optional */ }
   const txId = await buyerClient.deployContract({ code, args: [], ...(fees ? { fees } : {}) });
-  const tx = await buyerClient.waitForFinalization({ hash: txId });
-  if (!isSuccessful(tx)) throw new Error('deploy failed: ' + txId);
+  const tx = await waitFinalized(buyerClient, txId, 'deploy');
   contractAddress = tx.txDataDecoded?.contractAddress ?? tx.recipient;
   console.log('deployed DealCourt:', contractAddress);
 } else {

@@ -2,6 +2,9 @@
 # genvm-linter provides `genvm-lint check` (lint + SDK validation).
 # genlayer-test provides the pytest fixtures (direct_vm, direct_deploy,
 # direct_alice, ...) used by tests/direct/.
+# cloudpickle is imported by the SDK's run_nondet_unsafe (genlayer/gl/vm.py)
+# — without it the 4 judge/accept tests fail with ModuleNotFoundError.
 pytest
 genvm-linter
 genlayer-test
+cloudpickle

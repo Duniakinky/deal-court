@@ -39,6 +39,11 @@ def _mock_judge(direct_vm, verdict, quote, reason):
 
 def _fund_deal(direct_vm, direct_deploy, direct_alice, direct_bob, deal_id="deal-001"):
     contract = direct_deploy("contracts/deal_court.py")
+    # Direct mode does not credit the contract on payable calls, so fund
+    # the escrow explicitly with the VM's Foundry-style deal cheatcode —
+    # otherwise _pay's self.balance guard fails on accept/resolve even
+    # though create_deal received the value in gl.message.value.
+    direct_vm.deal(direct_vm._contract_address, ONE_GEN)
     direct_vm.sender = direct_alice
     direct_vm.value = ONE_GEN
     contract.create_deal(deal_id, str(direct_bob), TASK, 3)

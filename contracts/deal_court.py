@@ -68,7 +68,6 @@ def _line_count(s: str) -> int:
 
 
 @allow_storage
-@dataclass
 class Deal:
     buyer: Address
     seller: Address
@@ -82,10 +81,44 @@ class Deal:
     reason: str
     quote: str
 
+    def __init__(
+        self,
+        buyer: Address,
+        seller: Address,
+        task: str,
+        expected_lines: u256,
+        price_atto: u256,
+        status: str,
+        deliverable: str,
+        dispute_reason: str,
+        verdict: str,
+        reason: str,
+        quote: str,
+    ) -> None:
+        self.buyer = buyer
+        self.seller = seller
+        self.task = task
+        self.expected_lines = expected_lines
+        self.price_atto = price_atto
+        self.status = status
+        self.deliverable = deliverable
+        self.dispute_reason = dispute_reason
+        self.verdict = verdict
+        self.reason = reason
+        self.quote = quote
+
 
 @gl.evm.contract_interface
 class _Recipient:
-    pass
+    # EVM contract interface to an EOA (plain value transfer, no calls).
+    # The SDK's contract_generator requires View/Write nested classes even
+    # when empty (see genlayer/py/evm/generate.py ContractDeclaration);
+    # emit_transfer lives on the base ContractProxy, not on declared methods.
+    class View:
+        pass
+
+    class Write:
+        pass
 
 
 class DealCourt(gl.Contract):
