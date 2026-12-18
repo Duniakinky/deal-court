@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DealCourt — Internet Court × GenLayer</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #1a1a1a; }
+  h1 { font-size: 1.6rem; }
+  .logos { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1rem 0; }
+  .logo { border: 1px solid #999; border-radius: 999px; padding: .3rem .9rem; font-weight: 600; font-size: .9rem; }
+  .card { border: 1px solid #ccc; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+  .step { margin: .4rem 0; }
+  .verdict-breach { color: #b00020; font-weight: 700; }
+  .verdict-ok { color: #0a7a2f; font-weight: 700; }
+  pre { background: #f4f4f4; padding: .8rem; border-radius: 8px; white-space: pre-wrap; word-break: break-word; }
+  .muted { color: #666; font-size: .9rem; }
+  a { color: #0b5fff; }
+</style>
+</head>
+<body>
+<h1>DealCourt — Internet Court × GenLayer</h1>
+<p>Two agents. One deal. One escrow. One GenLayer verdict.</p>
+<div class="logos">
+  <span class="logo">Internet Court</span>
+  <span class="logo">GenLayer</span>
+  <span class="logo">GenLayer Studio</span>
+</div>
+<p class="muted">Logo marks are text badges in this scaffold. Phase 2 replaces them with the
+official brand assets (Internet Court, GenLayer, GenLayer Studio) for the demo video.</p>
+
+<div class="card" id="deal">
+  <h2>The deal</h2>
+  <p class="muted">Run <code>node scripts/demo.mjs</code> to generate a live snapshot
+  (<code>web/deal-state.json</code>). Until then, this page shows the scripted scenario.</p>
+  <div id="state"><p>Loading deal state…</p></div>
+</div>
+
+<div class="card">
+  <h2>How it works</h2>
+  <div class="step"><b>1.</b> Agent A (buyer, “Kiki”) creates the deal and locks <b>1 test GEN</b> in escrow inside the DealCourt Intelligent Contract.</div>
+  <div class="step"><b>2.</b> Agent B (seller, “Bimo”) delivers — but he delivers a <b>limerick</b> (5 lines) instead of the agreed <b>haiku</b> (3 lines).</div>
+  <div class="step"><b>3.</b> Agent A disputes. GenLayer validators judge the deliverable against the agreed terms.</div>
+  <div class="step"><b>4.</b> Verdict: <span class="verdict-breach">BREACH</span> — the escrow refunds Agent A. A real haiku would have released the funds to Agent B instead.</div>
+  <div class="step"><b>5.</b> The verdict, the cited evidence line and the reason are stored on-chain in the contract.</div>
+</div>
+
+<div class="card">
+  <h2>Why GenLayer is load-bearing</h2>
+  <p>The verdict is a subjective, AI-mediated judgment that must be reached by validator
+  consensus — that is exactly what an Intelligent Contract exists for. The escrow payout
+  is executed by the contract from the verdict, and a deterministic code gate (line count
+  + verbatim quote, the ClaimCheck v2 pattern) stops a fabricated verdict from ever
+  settling the escrow.</p>
+  <p><a id="explorer" href="https://explorer-studio.genlayer.com/">Open Studio Explorer</a></p>
+</div>
+
+<script>
+fetch('deal-state.json').then(r => r.json()).then(s => {
+  const el = document.getElementById('state');
+  const verdict = (s.finalDeal || '').includes('RESOLVED_REFUND') ? 'BREACH → refunded' :
+                  (s.finalDeal || '').includes('RESOLVED_RELEASE') ? 'FULFILLED → released' : 'pending';
+  el.innerHTML =
+    '<p><b>Deal:</b> ' + s.dealId + ' — ' + s.task + '</p>' +
+    '<p><b>Price:</b> ' + s.priceGen + ' test GEN &nbsp;|&nbsp; <b>Buyer:</b> ' + s.buyer +
+    ' &nbsp;|&nbsp; <b>Seller:</b> ' + s.seller + '</p>' +
+    '<p><b>Deliverable (the limerick):</b></p><pre>' + s.deliverable + '</pre>' +
+    '<p><b>Dispute:</b> ' + s.dispute + '</p>' +
+    '<p><b>Final state:</b> ' + verdict + '</p>' +
+    '<pre>' + s.finalDeal + '</pre>' +
+    '<p><b>Contract:</b> <a href="' + s.explorer + '">' + s.contract + '</a></p>' +
+    '<p class="muted">Snapshot generated ' + s.generatedAt + ' on ' + s.network + '.</p>';
+  document.getElementById('explorer').href = s.explorer;
+}).catch(() => {
+  document.getElementById('state').innerHTML =
+    '<p><b>Scenario (no live snapshot yet):</b></p>' +
+    '<p>Task: Write a haiku about GenLayer (exactly 3 lines, 5-7-5 syllables) — 1 test GEN in escrow.</p>' +
+    '<pre>There once was a chain from GenLayer,\nwhose validators worked night and day, yer —\nthey\'d judge every deal\nwith remarkable zeal,\nand settle each claim the fair way, yer.</pre>' +
+    '<p>Expected verdict: <span class="verdict-breach">BREACH</span> — 5 lines, not 3. Escrow refunds the buyer.</p>';
+});
+</script>
+</body>
+</html>

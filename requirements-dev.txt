@@ -1,0 +1,7 @@
+# Dev tooling for lint + direct-mode tests (Phase 2: install, then run).
+# genvm-linter provides `genvm-lint check` (lint + SDK validation).
+# genlayer-test provides the pytest fixtures (direct_vm, direct_deploy,
+# direct_alice, ...) used by tests/direct/.
+pytest
+genvm-linter
+genlayer-test

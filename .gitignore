@@ -1,0 +1,10 @@
+# Demo keys + generated output — NEVER commit keys.
+node_modules/
+.demo-seller-key
+web/deal-state.json
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+
+.venv/
