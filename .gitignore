@@ -2,6 +2,7 @@
 node_modules/
 .demo-seller-key
 web/deal-state.json
+web/deal-state-fulfilled.json
 __pycache__/
 .pytest_cache/
 *.pyc

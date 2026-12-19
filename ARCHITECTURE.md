@@ -73,6 +73,18 @@ this demo.
     2. **Quote gate:** a FULFILLED verdict must cite one line copied
        verbatim from the deliverable (normalized, 10–300 chars). An
        invented quote forces BREACH.
+    3. **Strict verdict-token validation (steward fix, 19 Dec 2026):**
+       a judge JSON with NO verdict field, or with a verdict token
+       outside `{FULFILLED, BREACH}`, is INVALID. The leader's `judge()`
+       raises `[LLM_ERROR]` on it instead of converting it to a fallback
+       BREACH; the custom `validator()` rejects such a leader verdict
+       before any consensus comparison, and returns "disagree" when its
+       own re-judgment is invalid. If no valid verdict remains, the
+       resolution attempt fails — the deal stays `DISPUTED` and the
+       escrow does not move. This is deliberately different from gate 2:
+       that gate downgrades a *valid* FULFILLED verdict whose cited quote
+       fails the verbatim check — the model DID return a valid judgment
+       there; here it did not return one at all.
   - Error prefixes (`[EXPECTED]` / `[EXTERNAL]` / `[TRANSIENT]` /
     `[LLM_ERROR]`) follow the write-contract skill so validators classify
     failures correctly.
@@ -88,7 +100,10 @@ Custom validator function (not `strict_eq`, never for LLM output; not
 independently re-derive it). Comparison is on the **verdict token** only,
 with explicit tolerance: none — `FULFILLED` vs `BREACH` must match exactly.
 The deterministic gates run identically on leader and validator, so a
-fabricated verdict fails on both sides.
+fabricated verdict fails on both sides. A verdict token that is missing or
+outside `{FULFILLED, BREACH}` is not a verdict at all: it is rejected
+before comparison (see §4 gate 3), never counted as agreement with a
+fallback BREACH.
 
 ## 6. Failure paths
 
@@ -96,7 +111,8 @@ fabricated verdict fails on both sides.
 |---|---|
 | Deliverable too short/long, empty dispute reason, duplicate deal id, unknown deal | `[EXPECTED]` revert, exact-match errors |
 | Wrong caller (non-seller delivers, non-buyer accepts/disputes) | `[EXPECTED]` revert |
-| LLM returns non-dict / bad verdict token | `[LLM_ERROR]`, forces rotation (disagree) |
+| LLM returns non-dict / no verdict / unrecognized verdict token | `[LLM_ERROR]` raise in the leader's `judge()` — the resolution attempt fails, the deal stays `DISPUTED`, no payout; a validator whose own re-judgment is invalid returns "disagree" (see §4 gate 3) |
+| No valid verdicts remain (leader + validators) | No resolution and no payout by construction — `resolve_dispute` reverts instead of settling on a fallback BREACH |
 | Leader and validator disagree on the verdict | No consensus → transaction does not finalize the verdict; retry |
 | Escrow balance insufficient at payout | `[EXPECTED]` revert before any transfer |
 | Studio does not settle EVM transfers | Deploy the identical contract on Bradbury testnet instead (see §7) |
@@ -141,17 +157,60 @@ needed.
 3. **Tests:** `tests/direct/` — the state machine and both deterministic
    gates run in-memory with mocked LLM answers.
 
-## 10. Phase 2 checklist (not done in Phase 1)
+## 10. Phase 2 checklist (DONE 18 Dec 2026)
 
-- [ ] `pip install -r requirements-dev.txt`; `npm run lint` passes
+- [x] `pip install -r requirements-dev.txt`; `npm run lint` passes
       (note: verify `deal_id in self.deals` — TreeMap `in` — under lint)
-- [ ] `npm test` passes (direct-mode, mocked LLM)
-- [ ] Deploy on studionet; verify EVM `emit_transfer` settles there
+- [x] `npm test` passes (direct-mode, mocked LLM)
+- [x] Deploy on studionet; verify EVM `emit_transfer` settles there
       (else Bradbury + faucet claim in the browser)
-- [ ] Full `npm run demo` end-to-end; capture terminal + Studio Explorer
+- [x] Full `npm run demo` end-to-end; capture terminal + Studio Explorer
       footage for the video
-- [ ] Happy-path take (real haiku → FULFILLED → release) recorded
-- [ ] Public repo under `Duniakinky` (needs the user's GitHub auth)
-- [ ] 45-second video edit per `DEMO_SCRIPT.md` (logos, captions, repo URL)
-- [ ] Submit to the Portal (evidence: YouTube Short + X post + repo link);
+- [x] Happy-path take (real haiku → FULFILLED → release) recorded
+- [x] Public repo under `Duniakinky` (needs the user's GitHub auth)
+- [x] 45-second video edit per `DEMO_SCRIPT.md` (logos, captions, repo URL)
+- [x] Submit to the Portal (evidence: YouTube Short + X post + repo link);
       confirm `builder-wg` Discord role first
+
+## 11. Steward rejection + fix (19 Dec 2026)
+
+The regular Builder Project submission (18 Dec, ID
+`5f8fbd5f-7457-48d3-9fc3-e0ef111707d1`) was **REJECTED** 00:49 WIB 19 Dec.
+Steward reason, verbatim:
+
+> "In a correctly lined dispute, both the leader and enough validators
+> receive JSON objects with no verdict or an unrecognized verdict. The
+> validator accepts matching fallback BREACH tokens and the contract
+> refunds the buyer even though the models returned no valid judgment.
+> Reject missing or invalid verdicts before consensus comparison instead
+> of converting them to BREACH."
+
+The Explorer application was declined the same night (manage/2996) on the
+same root cause.
+
+**Root cause.** `resolve_dispute`'s `judge()` defaulted a missing verdict
+to `BREACH` (`result.get("verdict", "BREACH")`) and converted any
+unrecognized token to `BREACH`; the `validator()` then accepted matching
+fallback tokens as consensus. The contract could refund on no valid
+judgment at all.
+
+**Fix.** Strict verdict-token validation (§4 gate 3): missing or
+unrecognized verdicts raise `[LLM_ERROR]` before consensus comparison,
+never convert to BREACH; with no valid verdict the dispute stays
+`DISPUTED` and the escrow does not move. Regression tests
+(`test_missing_verdict_rejects_resolution`,
+`test_unrecognized_verdict_rejects_resolution`) prove it; the demo and
+fulfilled-take scripts assert the settlement the same strict way.
+
+**Redeploy.** The fix changes the contract, so it was redeployed on
+studionet (new address — see README Status). The pre-fix contract
+`0x21E7B9b8872e2ca0447129f11ce0BDd7d2Df616c` is superseded; do not submit
+it. Both live takes (BREACH refund + FULFILLED release) were re-run on
+the new contract and re-verified on the Studio Explorer.
+
+**What the fix does NOT change.** The demo video still shows the OLD
+contract address and the OLD resolve tx (scene 2 and scene 4) — it must
+be re-rendered from the new demo snapshot and re-uploaded (new YouTube
+Short + new X post) before the Portal Resubmit button is pressed. The
+Portal resubmit itself needs the user's browser session and explicit yes;
+it is NOT done as part of this fix.

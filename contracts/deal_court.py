@@ -31,6 +31,16 @@ from genlayer import *
 #   4. Validators do not just compare verdict tokens: each validator
 #      re-runs the judgment itself and rejects the leader's result when
 #      the verdict differs or the quote gate fails on its own view.
+#   5. STRICT VERDICT VALIDATION (steward fix, 19 Dec 2026 — the
+#      rejection that sent this back): a judge JSON with NO verdict
+#      field, or with a verdict token outside {FULFILLED, BREACH}, is
+#      INVALID. It is rejected BEFORE consensus comparison — never
+#      converted to a fallback BREACH. If no valid verdict remains, the
+#      resolution attempt fails (the deal stays DISPUTED, the escrow
+#      does not move). This is deliberately different from gate 3:
+#      that gate downgrades a *valid* FULFILLED verdict to BREACH only
+#      when its cited quote fails the verbatim check — the model DID
+#      return a valid judgment there; here it did not return one at all.
 #
 # Equivalence: custom validator via run_nondet_unsafe. Leader and
 # validators each judge independently; they must agree on the verdict
@@ -54,6 +64,31 @@ MIN_DELIVERABLE_CHARS = 10
 MAX_DELIVERABLE_CHARS = 2000
 MIN_QUOTE_CHARS = 10
 MAX_QUOTE_CHARS = 300
+
+VALID_VERDICTS = ("FULFILLED", "BREACH")
+
+
+def _validate_verdict(result) -> tuple:
+    # Strict verdict validation (steward fix, 19 Dec 2026):
+    # a verdict JSON with no verdict field, or with a token outside
+    # {FULFILLED, BREACH}, is INVALID — raise [LLM_ERROR] instead of
+    # converting it to a fallback BREACH. Raising aborts the resolution
+    # attempt: the deal stays DISPUTED and the escrow does not move.
+    # This is deliberately different from the evidence gate in judge():
+    # that gate downgrades a *valid* FULFILLED verdict to BREACH only
+    # when its cited quote fails the verbatim check — the model DID
+    # return a valid judgment there; here it did not return one at all.
+    if not isinstance(result, dict):
+        raise gl.vm.UserError(f"{ERROR_LLM} LLM returned non-dict: {type(result)}")
+    raw = result.get("verdict")
+    if raw is None or str(raw).strip() == "":
+        raise gl.vm.UserError(f"{ERROR_LLM} LLM returned no verdict")
+    verdict = str(raw).strip().upper()
+    if verdict not in VALID_VERDICTS:
+        raise gl.vm.UserError(f"{ERROR_LLM} LLM returned unrecognized verdict: {verdict}")
+    quote = str(result.get("quote", ""))[:400]
+    reason = str(result.get("reason", ""))[:280]
+    return verdict, quote, reason
 
 
 def _normalize(s: str) -> str:
@@ -240,13 +275,9 @@ You MUST also cite your evidence: quote ONE line copied VERBATIM from the delive
 
 Reply with JSON only: {{"verdict": "FULFILLED" | "BREACH", "quote": "<one line copied verbatim from the deliverable>", "reason": "<one short sentence>"}}"""
             result = gl.nondet.exec_prompt(prompt, response_format="json")
-            if not isinstance(result, dict):
-                raise gl.vm.UserError(f"{ERROR_LLM} LLM returned non-dict: {type(result)}")
-            verdict = str(result.get("verdict", "BREACH")).strip().upper()
-            if verdict not in ("FULFILLED", "BREACH"):
-                verdict = "BREACH"
-            quote = str(result.get("quote", ""))[:400]
-            reason = str(result.get("reason", ""))[:280]
+            # Strict validation: a missing or unrecognized verdict token
+            # raises [LLM_ERROR] here — never a fallback BREACH.
+            verdict, quote, reason = _validate_verdict(result)
             # Deterministic evidence gate: a FULFILLED verdict must cite a
             # line that actually appears verbatim in the deliverable.
             if verdict == "FULFILLED":
@@ -261,18 +292,35 @@ Reply with JSON only: {{"verdict": "FULFILLED" | "BREACH", "quote": "<one line c
             outcome = str(leader_result.calldata)
             leader_verdict, _, rest = outcome.partition("|")
             leader_quote, _, _ = rest.partition("|")
+            # Strict verdict validation (steward fix, 19 Dec 2026):
+            # reject a missing/unrecognized leader verdict token BEFORE
+            # any consensus comparison — never accept a fallback BREACH.
+            if leader_verdict not in VALID_VERDICTS:
+                return False
             # Independent re-check of the verbatim-quote gate on this
             # validator's own view of the deliverable.
             if leader_verdict == "FULFILLED":
                 q = _normalize(leader_quote)
                 if len(q) < MIN_QUOTE_CHARS or len(q) > MAX_QUOTE_CHARS or q not in _normalize(deliverable):
                     return False
-            own_verdict = judge().split("|")[0]
+            # Independent re-judgment. If this validator's own view of
+            # the verdict is invalid (no/unrecognized token), that is a
+            # disagreement — never a BREACH.
+            try:
+                own_verdict = judge().split("|")[0]
+            except gl.vm.UserError:
+                return False
             return leader_verdict == own_verdict
 
         outcome = gl.vm.run_nondet_unsafe(judge, validator)
         verdict, _, rest = outcome.partition("|")
         quote, _, reason = rest.partition("|")
+        # Belt and braces (steward fix, 19 Dec 2026): even if consensus
+        # somehow returned an invalid verdict token, never settle on it.
+        # Raising here reverts the whole call — the deal stays DISPUTED
+        # and the escrow does not move.
+        if verdict not in VALID_VERDICTS:
+            raise gl.vm.UserError(f"{ERROR_LLM} consensus produced invalid verdict: {verdict}")
 
         deal.verdict = verdict
         deal.quote = quote

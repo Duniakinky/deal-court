@@ -154,6 +154,43 @@ def test_fulfilled_with_invented_quote_forced_breach(direct_vm, direct_deploy, d
     assert contract.get_deal("deal-001").startswith("RESOLVED_REFUND")
 
 
+def test_missing_verdict_rejects_resolution(direct_vm, direct_deploy, direct_alice, direct_bob):
+    # Steward fix (19 Dec 2026): a judge JSON with NO verdict field is
+    # INVALID — the dispute must NOT resolve to a fallback BREACH. The
+    # deal stays DISPUTED and the escrow is untouched.
+    contract = _fund_deal(direct_vm, direct_deploy, direct_alice, direct_bob)
+    direct_vm.sender = direct_bob
+    contract.deliver("deal-001", HAIKU)
+    direct_vm.sender = direct_alice
+    contract.dispute("deal-001", "check the verdict")
+    direct_vm.mock_llm(
+        r".*strict adjudicator for an Internet Court deal.*",
+        json.dumps({"quote": "GenLayer judges —", "reason": "no verdict field"}),
+    )
+    with direct_vm.expect_revert("no verdict"):
+        contract.resolve_dispute("deal-001")
+    deal = contract.get_deal("deal-001")
+    assert deal.startswith("DISPUTED")
+    assert "BREACH" not in deal and "FULFILLED" not in deal  # no verdict stored
+    assert contract.get_escrow_balance() == ONE_GEN
+
+
+def test_unrecognized_verdict_rejects_resolution(direct_vm, direct_deploy, direct_alice, direct_bob):
+    # Steward fix (19 Dec 2026): an unrecognized verdict token is INVALID
+    # — never converted to a fallback BREACH.
+    contract = _fund_deal(direct_vm, direct_deploy, direct_alice, direct_bob)
+    direct_vm.sender = direct_bob
+    contract.deliver("deal-001", HAIKU)
+    direct_vm.sender = direct_alice
+    contract.dispute("deal-001", "check the verdict")
+    _mock_judge(direct_vm, "PARTIAL", "GenLayer judges —", "half done")
+    with direct_vm.expect_revert("unrecognized verdict"):
+        contract.resolve_dispute("deal-001")
+    deal = contract.get_deal("deal-001")
+    assert deal.startswith("DISPUTED")
+    assert contract.get_escrow_balance() == ONE_GEN
+
+
 def test_resolve_before_dispute_reverts(direct_vm, direct_deploy, direct_alice, direct_bob):
     contract = _fund_deal(direct_vm, direct_deploy, direct_alice, direct_bob)
     direct_vm.sender = direct_bob

@@ -25,6 +25,12 @@ released the funds to Agent B instead.
   FULFILLED verdict is impossible when the line count is wrong (a 5-line
   limerick can never be a 3-line haiku), and that the cited quote really
   appears in the deliverable. Validators independently re-judge and re-check.
+- **Strict verdict validation (steward fix, 19 Dec 2026).** A judge JSON with
+  NO verdict field, or with a verdict token outside `{FULFILLED, BREACH}`,
+  is INVALID — it is rejected before consensus comparison, never converted
+  to a fallback BREACH. With no valid verdict the dispute stays `DISPUTED`
+  and the escrow does not move. (This was the steward's rejection reason on
+  the first submission; see ARCHITECTURE.md §11.)
 - **Reproducible.** Anyone can run the whole demo with three commands (see
   below) — deploy, run the scripted deal, open the visualizer. No human
   second party needed: the demo script plays both agents.
@@ -115,7 +121,36 @@ Runner pinned: `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6
 
 ## Status
 
-**Phase 1 — scaffold complete (18 Dec 2026).** Contract drafted, tests written,
-demo script + visualizer + docs in place. **Not yet run:** lint, direct tests,
-deploy and the live demo run are Phase 2 (need `genvm-linter` / `genlayer-test`
-installed and a funded-or-verified studionet path). Nothing submitted to the Portal.
+**Phase 2 — live and verified (18 Dec 2026).** Lint passed, direct tests
+12/12 passed, deployed on studionet, full demo end-to-end (BREACH refund +
+FULFILLED release both settled live), video rendered, submitted to the Portal
+as a regular Builder Project 18 Dec 20:03 WIB (ID
+`5f8fbd5f-7457-48d3-9fc3-e0ef111707d1`).
+
+**Steward rejection + fix (19 Dec 2026).** The Project submission was
+REJECTED 00:49 WIB 19 Dec — missing/unrecognized verdict tokens were
+converted to a fallback BREACH instead of being rejected (see
+ARCHITECTURE.md §11). Fixed with strict verdict validation, regression
+tests added (now 14/14), redeployed on studionet:
+
+- **Current contract (post-fix): `0x7b5ae187589E850E88bf7767B420Bd2e1750D75f`**
+  ([Explorer](https://explorer-studio.genlayer.com/address/0x7b5ae187589E850E88bf7767B420Bd2e1750D75f), deployed 19 Dec 2026, tx `0x23b64c91248ee2ad7083e9f70a70b9094be02c9611767c215f6c7cae1d8a5752))
+- Pre-fix contract `0x21E7B9b8872e2ca0447129f11ce0BDd7d2Df616c` is superseded.
+
+Both live takes were re-run on the new contract and re-verified on the
+Studio Explorer (both resolve txs FINALIZED + successful on the RPC):
+- BREACH refund (deal-001, limerick) — resolve tx
+  `0x92ee9e6e7e64b67f15f84b49b5c1dcaef1ba92300be2bb174ecc8836830de458`,
+  `RESOLVED_REFUND`, escrow 0, buyer refunded 1 test GEN (see
+  `web/deal-state.json`).
+- FULFILLED release (deal-002, real haiku) — resolve tx
+  `0x2e375c842a1d37bb140f9795f67938890b4f8ae44c7e8f55f68e19ddcecc7299`,
+  `RESOLVED_RELEASE`, escrow 0, seller paid 1 test GEN (see
+  `web/deal-state-fulfilled.json`).
+
+**Resubmit — NOT done yet.** The Portal Resubmit button needs the user's
+browser session and explicit yes. Before pressing it, the demo video must
+be re-rendered (it still shows the OLD contract address and resolve tx)
+and re-uploaded as a new YouTube Short + new X post, and the Portal
+description/evidence must point at the NEW contract address and the new
+video links.

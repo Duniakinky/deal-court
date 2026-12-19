@@ -152,10 +152,29 @@ console.log('deal:', await read(buyerClient, contractAddress, 'get_deal', [DEAL_
 
 // --- 5. GenLayer judges -----------------------------------------------------
 console.log('\n[4/5] GenLayer validators judge the deliverable against the agreed terms...');
-const verdictTx = await write(buyerClient, contractAddress, 'resolve_dispute', [DEAL_ID]);
+let verdictTx;
+try {
+  verdictTx = await write(buyerClient, contractAddress, 'resolve_dispute', [DEAL_ID]);
+} catch (e) {
+  // Strict-verdict guard (steward fix, 19 Dec 2026): if no valid verdict
+  // came back, resolve_dispute reverts instead of refunding on a fallback
+  // BREACH. The dispute stays DISPUTED and the escrow is untouched — this
+  // is the contract working as designed, not a demo bug.
+  throw new Error('resolve_dispute failed (no valid verdict — dispute stays DISPUTED, escrow untouched): ' + e.message);
+}
 console.log('resolve tx:', verdictTx);
 const finalDeal = await read(buyerClient, contractAddress, 'get_deal', [DEAL_ID]);
 console.log('deal:', finalDeal);
+
+// Validate the verdict the same strict way the contract does: only a
+// recognized token (FULFILLED | BREACH) on a RESOLVED_* deal counts as a
+// settlement. Anything else means the demo did NOT settle — fail loudly
+// instead of writing a snapshot that claims a refund.
+const verdictMatch = finalDeal.match(/ \| verdict: (\S*)/);
+const verdict = verdictMatch ? verdictMatch[1] : '';
+if (verdict !== 'BREACH' || !finalDeal.startsWith('RESOLVED_REFUND')) {
+  throw new Error('unexpected settlement: expected BREACH + RESOLVED_REFUND, got verdict=' + JSON.stringify(verdict) + ' deal=' + finalDeal);
+}
 
 // --- 6. Settlement check ----------------------------------------------------
 console.log('\n[5/5] Settlement:');
@@ -174,6 +193,8 @@ const snapshot = {
   seller: seller.address,
   deliverable: LIMERICK,
   dispute: 'deliverable is a limerick, not a haiku',
+  verdict,
+  resolveTx: verdictTx,
   finalDeal,
   explorer: 'https://explorer-studio.genlayer.com/address/' + contractAddress,
   generatedAt: new Date().toISOString(),

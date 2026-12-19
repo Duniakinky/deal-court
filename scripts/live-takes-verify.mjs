@@ -1,6 +1,13 @@
-// One-off live verification (Phase 2): finish the stranded deal-001 on the
-// first deployment (DELIVERED, 1 GEN escrow) and run a live FULFILLED take
-// (deal-002, real haiku) on the demo deployment. Test GEN only.
+// One-off live verification (Phase 2, 18 Dec 2026 — HISTORICAL RECORD):
+// finished the stranded deal-001 on the first deployment (DELIVERED,
+// 1 GEN escrow) and ran a live FULFILLED take (deal-002, real haiku) on
+// the pre-fix demo deployment (NEW = 0x21E7B9b8872e2ca0447129f11ce0BDd7d2Df616c).
+// That contract was SUPERSEDED by the steward fix of 19 Dec 2026 (strict
+// verdict validation). Post-fix verification uses scripts/demo.mjs
+// (BREACH take) + scripts/live-fulfilled-take.mjs (FULFILLED take) against
+// the new deployment. Do NOT re-run this script against the old contracts:
+// old deal-001 is already RESOLVED_REFUND, so part A would revert.
+// Test GEN only.
 import { readFileSync } from 'node:fs';
 import { createAccount, createClient, isSuccessful } from 'genlayer-js';
 import { studionet } from 'genlayer-js/chains';

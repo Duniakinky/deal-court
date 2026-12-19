@@ -50,9 +50,10 @@ a link to the contract on the Studio Explorer.
 | Step | Proves |
 |---|---|
 | `npm run lint` | Contract passes GenVM lint + SDK validation |
-| `npm test` | State machine, access control, and both deterministic gates (line count, verbatim quote) behave correctly with mocked LLM answers |
+| `npm test` | State machine, access control, both deterministic gates (line count, verbatim quote), and strict verdict validation (missing/unrecognized verdict tokens reject the resolution, escrow untouched) behave correctly with mocked LLM answers |
 | `npm run deploy` | Contract deploys on Studio testnet and the address is real |
 | `npm run demo` | The full loop works live: escrow locks, dispute triggers a GenLayer verdict, BREACH refunds the buyer, balances move |
+| `node scripts/live-fulfilled-take.mjs` | The happy-path take works live on the same deployment: real haiku → FULFILLED → 1 test GEN releases to the seller |
 
 ## If the demo stops: Studio GEN funding
 
@@ -67,6 +68,7 @@ claimed in a browser; Cloudflare Turnstile, cannot be automated).
 - `contracts/deal_court.py` — the Intelligent Contract (escrow + adjudication)
 - `tests/direct/test_deal_court.py` — direct-mode tests
 - `scripts/deploy.mjs`, `scripts/demo.mjs` — deploy + scripted demo (genlayer-js)
+- `scripts/live-fulfilled-take.mjs` — happy-path take (FULFILLED → release) on a deployed contract
 - `web/index.html` — visualizer for the demo snapshot
 - `ARCHITECTURE.md` — design, trust levels, failure/appeal paths
 - `DEMO_SCRIPT.md` — 45-second video storyboard
